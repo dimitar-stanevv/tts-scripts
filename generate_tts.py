@@ -168,6 +168,10 @@ def loudness_filters(gain_db: float) -> list[str]:
     ]
 
 
+# Apple-decodable FLAC framing — see mp3_bytes_to_flac.
+FLAC_FRAME_ARGS = ["-frame_size", "4608"]
+
+
 # ── MP3 bytes → FLAC file via ffmpeg (pass 2 of 2) ───────────────────────────
 def mp3_bytes_to_flac(mp3_bytes: bytes, out_path: str, compression: str,
                       trim_end: float = 0.0, gain_db: float | None = None) -> None:
@@ -178,6 +182,11 @@ def mp3_bytes_to_flac(mp3_bytes: bytes, out_path: str, compression: str,
         "-vn",
         "-c:a", "flac",
         "-compression_level", compression,
+        # Fixed 4608-sample frames. Since ffmpeg 8 (Lavf63) the encoder
+        # follows the filter chain's tiny frames (the alimiter emits 47) and
+        # Apple's FLAC decoder refuses those ('fmt?') — every clip made that
+        # way was silent on iPhones (found 2026-11-12). Never drop this flag.
+        *FLAC_FRAME_ARGS,
     ]
     filters = []
     if trim_end > 0:
@@ -446,6 +455,7 @@ def normalize_existing_flacs(out_dir: str, compression: str, target_lufs: float)
                 "-vn",
                 "-c:a", "flac",
                 "-compression_level", compression,
+                *FLAC_FRAME_ARGS,
                 "-af", ",".join(loudness_filters(gain_db)),
                 "-y", str(tmp_path),
             ]
